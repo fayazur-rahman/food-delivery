@@ -1,0 +1,88 @@
+# Local test stack: RabbitMQ + orders, payments, notifications.
+# Services run straight from official images with the source bind-mounted (no Dockerfiles).
+# Every published port is bound to 127.0.0.1 only.
+
+services:
+  rabbitmq:
+    image: rabbitmq:4.4.1-management
+    ports:
+      - "127.0.0.1:15672:15672" # management UI, login guest / guest
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  orders:
+    image: node:26-alpine
+    working_dir: /app
+    # exec: node replaces the shell as PID 1, so SIGTERM from `docker compose stop` reaches it.
+    command: ["sh", "-c", "npm ci --no-audit --no-fund && exec node index.js"]
+    environment:
+      PORT: "3001"
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+    volumes:
+      - ./orders:/app:z
+      - /app/node_modules # anonymous volume: npm ci installs here, not into the host folder
+    ports:
+      - "127.0.0.1:3001:3001"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 120s # covers npm ci on first start
+
+  payments:
+    image: golang:1.27.5-alpine
+    working_dir: /app
+    # Built to /tmp and exec'd rather than `go run .`: `go run` keeps itself as the parent
+    # process and does not pass SIGTERM on to the program, so it could never shut down cleanly.
+    command: ["sh", "-c", "go build -o /tmp/payments . && exec /tmp/payments"]
+    environment:
+      CGO_ENABLED: "0"
+      PORT: "3002"
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+    volumes:
+      - ./payments:/app:z
+      - go-mod-cache:/go/pkg/mod
+    ports:
+      - "127.0.0.1:3002:3002"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3002/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 120s # covers module download + compile on first start
+
+  notifications:
+    image: node:26-alpine
+    working_dir: /app
+    command: ["sh", "-c", "npm ci --no-audit --no-fund && exec node index.js"]
+    environment:
+      PORT: "3003"
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+    volumes:
+      - ./notifications:/app:z
+      - /app/node_modules
+    ports:
+      - "127.0.0.1:3003:3003"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3003/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+
+volumes:
+  go-mod-cache:

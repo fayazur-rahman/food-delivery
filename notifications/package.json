@@ -1,0 +1,16 @@
+{
+  "name": "notifications",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "dependencies": {
+    "amqplib": "2.4.4",
+    "express": "5.3.0"
+  }
+}
