@@ -1,0 +1,45 @@
+# notifications.yaml: the notifications service on Kubernetes: a Deployment (1 pod) and its Service. Apply: kubectl apply -f k8s/notifications.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notifications
+  labels: {app: notifications}
+spec:
+  replicas: 1                          # data lives in memory: a second pod would have its own, different notifications
+  selector:
+    matchLabels: {app: notifications}
+  template:
+    metadata:
+      labels: {app: notifications}
+    spec:
+      imagePullSecrets:
+        - name: ecr-pull               # the registry login from Exercise 1.2
+      containers:
+        - name: notifications
+          image: 689330778407.dkr.ecr.us-east-1.amazonaws.com/food-delivery/notifications:186c341
+          ports:
+            - containerPort: 3003
+          env:
+            - name: PORT
+              value: "3003"            # env values are always strings: quote numbers
+            - name: RABBITMQ_URL
+              valueFrom: {secretKeyRef: {name: rabbitmq, key: url}}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 250m, memory: 128Mi}
+          readinessProbe:              # /health = connected to RabbitMQ → may get traffic
+            httpGet: {path: /health, port: 3003}
+            periodSeconds: 5
+          livenessProbe:               # only "is the process listening?", never the broker
+            tcpSocket: {port: 3003}
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notifications
+  labels: {app: notifications}
+spec:
+  selector: {app: notifications}
+  ports:
+    - {name: http, port: 80, targetPort: 3003}   # pods call http://notifications; the container listens on 3003
