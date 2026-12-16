@@ -1,0 +1,45 @@
+# payments.yaml: the payments service on Kubernetes: a Deployment (1 pod) and its Service. Apply: kubectl apply -f k8s/payments.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments
+  labels: {app: payments}
+spec:
+  replicas: 1                          # data lives in memory: a second pod would have its own, different payments
+  selector:
+    matchLabels: {app: payments}
+  template:
+    metadata:
+      labels: {app: payments}
+    spec:
+      imagePullSecrets:
+        - name: ecr-pull               # the registry login from Exercise 1.2
+      containers:
+        - name: payments
+          image: 689330778407.dkr.ecr.us-east-1.amazonaws.com/food-delivery/payments:186c341
+          ports:
+            - containerPort: 3002
+          env:
+            - name: PORT
+              value: "3002"            # env values are always strings: quote numbers
+            - name: RABBITMQ_URL
+              valueFrom: {secretKeyRef: {name: rabbitmq, key: url}}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 250m, memory: 128Mi}
+          readinessProbe:              # /health = connected to RabbitMQ → may get traffic
+            httpGet: {path: /health, port: 3002}
+            periodSeconds: 5
+          livenessProbe:               # only "is the process listening?", never the broker
+            tcpSocket: {port: 3002}
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payments
+  labels: {app: payments}
+spec:
+  selector: {app: payments}
+  ports:
+    - {name: http, port: 80, targetPort: 3002}   # pods call http://payments; the container listens on 3002
