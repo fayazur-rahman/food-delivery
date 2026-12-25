@@ -1,0 +1,10 @@
+# rabbitmq-values.yaml: our settings for the CloudPirates RabbitMQ chart (everything else = the chart's defaults).
+# Install: helm install rabbitmq oci://registry-1.docker.io/cloudpirates/rabbitmq --version 0.21.35 -f k8s/rabbitmq-values.yaml --wait
+auth:
+  username: food                 # the user the apps log in as (it's in the Secret's url)
+  existingSecret: rabbitmq       # take the password and the erlang-cookie from our Secret
+persistence:
+  size: 1Gi                      # the chart's default is 8Gi; a lab needs little
+resources:
+  requests: {cpu: 100m, memory: 256Mi}
+  limits: {memory: 512Mi}
